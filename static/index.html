@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solana Quant &amp; Arbitrage Terminal — Powered by CoinGecko Pro API</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">Σ</span>
+        <div>
+          <h1>Solana Quant &amp; Arbitrage Terminal</h1>
+          <p class="subtitle">Multi-pool spread scanner, OHLCV risk engine &amp; portfolio concentration</p>
+        </div>
+      </div>
+      <div class="wallet-area">
+        <button id="connectWalletBtn" class="btn btn-primary">Connect Solana Wallet</button>
+        <button id="demoPortfolioBtn" class="btn btn-ghost">Demo Portfolio Risk</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Control Bar -->
+    <section class="panel control-panel">
+      <form id="searchForm" class="control-row">
+        <input
+          id="tokenInput"
+          type="text"
+          placeholder="Enter Solana token symbol (e.g. JUP, RAY) or mint address..."
+          autocomplete="off"
+          required
+        />
+        <select id="timeframeSelect" title="Candle Timeframe">
+          <option value="minute">15m Candles</option>
+          <option value="hour" selected>1h Candles</option>
+          <option value="day">1d Candles</option>
+        </select>
+        <div class="trade-size-wrap">
+          <span class="prefix">$</span>
+          <input id="tradeSizeInput" type="number" min="10" step="any" value="1000" title="Simulated Trade Size (USD)" />
+        </div>
+        <button type="submit" class="btn btn-primary">Run Quant Scan</button>
+      </form>
+      <div id="searchResults" class="search-results hidden"></div>
+      <div class="chips-row">
+        <span class="muted small">Benchmarks:</span>
+        <div id="benchmarkChips" class="chips"></div>
+      </div>
+    </section>
+
+    <!-- Portfolio Risk Panel -->
+    <section id="portfolioPanel" class="panel hidden">
+      <div class="panel-head">
+        <div>
+          <h3>Solana Portfolio Valuation &amp; Concentration Risk</h3>
+          <p id="portfolioPubkey" class="mono muted small"></p>
+        </div>
+        <div class="portfolio-badges">
+          <span id="portfolioTotalBadge" class="pill pill-accent">$0.00</span>
+          <span id="portfolioHhiBadge" class="pill">HHI: 0</span>
+        </div>
+      </div>
+      <div id="portfolioTableWrap"></div>
+    </section>
+
+    <!-- Main Quant Output -->
+    <section id="quantSection" class="hidden">
+      <div id="loadingBanner" class="panel muted center hidden">Running quantitative &amp; multi-pool arbitrage scan...</div>
+      <div id="errorBanner" class="panel error-banner hidden"></div>
+
+      <div id="quantContent" class="hidden">
+        <!-- Asset Header + Risk KPIs -->
+        <div class="panel">
+          <div class="panel-head">
+            <div class="asset-id">
+              <img id="assetImg" src="" alt="" class="asset-img hidden" />
+              <div>
+                <div class="title-row">
+                  <h2 id="assetName">Asset</h2>
+                  <span id="assetSymbol" class="pill">SYM</span>
+                </div>
+                <p id="assetAddress" class="mono muted small"></p>
+              </div>
+            </div>
+            <div class="head-actions">
+              <button id="exportCsvBtn" class="btn btn-ghost small">Export CSV</button>
+              <a id="jupLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary small">Trade on Jupiter ↗</a>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi"><span>Spot Price</span><strong id="kpiPrice">$0</strong></div>
+            <div class="kpi"><span>RSI (14)</span><strong id="kpiRsi">—</strong></div>
+            <div class="kpi"><span>Ann. Volatility</span><strong id="kpiVol">0%</strong></div>
+            <div class="kpi"><span>Max Drawdown</span><strong id="kpiDd" class="red">0%</strong></div>
+            <div class="kpi"><span>95% Bar VaR</span><strong id="kpiVar" class="yellow">0%</strong></div>
+            <div class="kpi"><span>24h Turnover</span><strong id="kpiTurnover">0x</strong></div>
+          </div>
+        </div>
+
+        <!-- Candlestick + EMA + Bollinger Chart -->
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h3>OHLCV Candlestick, EMA (9/21) &amp; Bollinger Bands (20, 2&sigma;)</h3>
+              <p id="candleHoverInfo" class="mono muted small">Hover over chart for OHLCV &amp; indicator values</p>
+            </div>
+            <div class="head-actions">
+              <label class="small muted"><input type="checkbox" id="toggleBollinger" checked /> Bollinger</label>
+              <span id="periodReturnBadge" class="pill">0%</span>
+            </div>
+          </div>
+          <canvas id="candleCanvas" width="900" height="320" class="candle-canvas"></canvas>
+        </div>
+
+        <!-- Strategy Backtest & Support/Resistance -->
+        <div class="panel">
+          <h3>EMA(9/21) Backtest &amp; Key Price Levels</h3>
+          <div id="backtestStrip" class="kpi-grid"></div>
+        </div>
+
+        <!-- Cross-Pool Arbitrage & Order Flow -->
+        <div class="two-col">
+          <div class="panel">
+            <h3>Cross-Pool Arbitrage Scanner</h3>
+            <div id="arbBox" class="arb-box"></div>
+          </div>
+          <div class="panel">
+            <h3>24h DEX Order-Flow Imbalance</h3>
+            <div id="flowBox" class="flow-box"></div>
+          </div>
+        </div>
+
+        <!-- Pool Execution Matrix -->
+        <div class="panel">
+          <h3>Solana DEX Pool Execution Matrix</h3>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Pool</th>
+                  <th>DEX</th>
+                  <th>Price</th>
+                  <th>Liquidity</th>
+                  <th>24h Vol</th>
+                  <th>Turnover</th>
+                  <th>Est. Slippage</th>
+                </tr>
+              </thead>
+              <tbody id="poolsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Trending Pools -->
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h3>Live Solana Trending Pools (High Turnover)</h3>
+          <p class="muted small">Click any pool to load full candlestick, VaR &amp; arbitrage diagnostics</p>
+        </div>
+        <button id="refreshTrendingBtn" class="btn btn-ghost small">Refresh</button>
+      </div>
+      <div id="trendingGrid" class="trending-grid"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>Powered by <strong>CoinGecko API</strong> &amp; <strong>Solana RPC</strong> • Quantitative analytics only — not financial advice.</p>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
